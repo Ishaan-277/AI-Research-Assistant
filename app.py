@@ -8,6 +8,7 @@ from src.retriever import (
 from src.chat import generate_response
 from src.multi_query import generate_search_queries
 from src.query_router import route_query
+from src.reranker import rerank
 
 print("=" * 50)
 print("AI Research Assistant")
@@ -59,7 +60,7 @@ while True:
 
         print("\nMetadata query detected.")
 
-        results = retrieve_metadata(selected_paper)
+        results = retrieve_metadata(selected_paper, query=query)
 
     # ===========================================
     # Semantic Retrieval
@@ -118,25 +119,15 @@ while True:
                 metadata.append(meta)
                 distances.append(dist)
 
-        # Sort by distance
+        # Rerank with cross-encoder
 
-        combined = list(
-            zip(
-                documents,
-                metadata,
-                distances
-            )
+        results = rerank(
+            query,
+            documents,
+            metadata,
+            distances,
+            top_k=5
         )
-
-        combined.sort(key=lambda x: x[2])
-
-        combined = combined[:5]
-
-        results = {
-            "documents": [x[0] for x in combined],
-            "metadata": [x[1] for x in combined],
-            "distances": [x[2] for x in combined]
-        }
 
     # ===========================================
     # Extract Results
@@ -157,8 +148,17 @@ while True:
         print("=" * 60)
         print(f"Chunk {i+1}")
         print(f"Distance : {retrieved_distances[i]:.4f}")
-        print(f"Paper : {retrieved_metadata[i]['paper']}")
-        print(f"Chunk : {retrieved_metadata[i]['chunk']}")
+        print(f"Paper    : {retrieved_metadata[i]['paper']}")
+        print(f"Chunk    : {retrieved_metadata[i]['chunk']}")
+        if 'page_start' in retrieved_metadata[i] and 'page_end' in retrieved_metadata[i]:
+            if retrieved_metadata[i]['page_start'] == retrieved_metadata[i]['page_end']:
+                print(f"Page     : {retrieved_metadata[i]['page_start']}")
+            else:
+                print(f"Pages    : {retrieved_metadata[i]['page_start']}-{retrieved_metadata[i]['page_end']}")
+        elif 'page' in retrieved_metadata[i]:
+            print(f"Page     : {retrieved_metadata[i]['page']}")
+        if 'rerank_scores' in results:
+            print(f"Rerank   : {results['rerank_scores'][i]:.4f}")
         print("\nContent:\n")
         print(doc[:500])
 
@@ -173,9 +173,17 @@ while True:
         retrieved_metadata
     ):
 
+        page_info = f"Page: {meta['page']}" if 'page' in meta else ""
+        if 'page_start' in meta and 'page_end' in meta:
+            if meta['page_start'] == meta['page_end']:
+                page_info = f"Page: {meta['page_start']}"
+            else:
+                page_info = f"Pages: {meta['page_start']}-{meta['page_end']}"
+
         context += f"""
         Source: {meta["paper"]}
         Chunk: {meta["chunk"]}
+        {page_info}
 
         {doc}
 

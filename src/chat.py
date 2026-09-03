@@ -3,13 +3,8 @@ from .prompts import SYSTEM_PROMPT
 
 from langchain_core.messages import (
     HumanMessage,
-    AIMessage,
     SystemMessage,
 )
-
-messages = [
-    SystemMessage(content=SYSTEM_PROMPT)
-]
 
 
 def generate_response(
@@ -20,17 +15,37 @@ def generate_response(
     stream_terminal=True
 ):
 
+    source_summary = []
+
+    for meta, distance in zip(retrieved_metadata, retrieved_distances):
+        page_start = meta.get("page_start", meta.get("page", "?"))
+        page_end = meta.get("page_end", meta.get("page", page_start))
+        page_label = page_start if page_start == page_end else f"{page_start}-{page_end}"
+
+        source_summary.append(
+            f"- {meta['paper']} | chunk {meta['chunk']} | pages {page_label} | distance {distance:.4f}"
+        )
+
     prompt = f"""
-            Context:
-            {context}
+Use only the evidence in the retrieved context.
+If the context is not enough, say that you could not find enough support in the uploaded research papers.
 
-            Question:
-            {query}
-            """
+Retrieved sources:
+{chr(10).join(source_summary)}
 
-    messages.append(
+Context:
+{context}
+
+Question:
+{query}
+
+Answer with a concise, evidence-grounded response.
+"""
+
+    messages = [
+        SystemMessage(content=SYSTEM_PROMPT),
         HumanMessage(content=prompt)
-    )
+    ]
 
     assistant_reply = ""
 
@@ -46,16 +61,6 @@ def generate_response(
 
     if stream_terminal:
         print()
-
-    messages.pop()
-
-    messages.append(
-        HumanMessage(content=query)
-    )
-
-    messages.append(
-        AIMessage(content=assistant_reply)
-    )
 
     if stream_terminal:
 
