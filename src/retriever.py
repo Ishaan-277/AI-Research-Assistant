@@ -23,7 +23,7 @@ def retrieve(query, paper_name, n_results=10):
 
     results = collection.query(
         query_embeddings=[query_embedding.tolist()],
-        n_results=max(n_results * 3, 12),
+        n_results=min(max(n_results + 4, 8), 16),
         where={
             "paper": paper_name
         }

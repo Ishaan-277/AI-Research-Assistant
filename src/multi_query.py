@@ -1,53 +1,26 @@
-from .llm import llm
 import re
 
 
 def generate_search_queries(query):
-    """Generate multiple search query variations for better retrieval recall."""
+    """Fast, zero-latency search query preparation.
+    
+    BGE v1.5 with the query instruction prefix directly retrieves optimal passages
+    from natural language queries. We keep the original query and extract key phrases
+    without introducing a blocking 30-second LLM call.
+    """
 
-    prompt = f"""You are generating search queries for a research paper retrieval system.
+    query = query.strip()
+    queries = [query]
 
-Generate exactly 3 search queries.
+    # Generate a concise keyword variation if the question begins with common question phrases
+    cleaned = re.sub(
+        r'^(what (is|are|was|were)|how (does|do|can|is)|explain|describe|tell me about|can you explain|why (is|are|does))\s+',
+        '',
+        query,
+        flags=re.IGNORECASE
+    ).strip("? .!")
 
-Rules:
-- Never use placeholders like [paper title].
-- Use the user's actual question.
-- Keep each query under 10 words.
-- Return only the queries.
-- One query per line.
+    if cleaned and cleaned.lower() != query.lower() and len(cleaned) > 4:
+        queries.append(cleaned)
 
-Question:
-{query}
-"""
-
-    response = llm.invoke(prompt)
-
-    text = response.content
-
-    # Strip <think>...</think> blocks (Qwen 3 behavior)
-    text = re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL)
-
-    queries = []
-
-    for line in text.split("\n"):
-
-        line = line.strip()
-
-        if not line:
-            continue
-
-        # Remove numbering (1., 2., 3.) or dashes
-        line = re.sub(r'^[\d]+[\.\)]\s*', '', line)
-        line = line.strip("- ").strip()
-        line = line.strip('"').strip("'")
-
-        if line and len(line) > 3:
-            queries.append(line)
-
-    queries = queries[:3]
-
-    # Always include the original query for guaranteed coverage
-    if query not in queries:
-        queries.insert(0, query)
-
-    return queries[:4]
+    return queries

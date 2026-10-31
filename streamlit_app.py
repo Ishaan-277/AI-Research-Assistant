@@ -10,7 +10,7 @@ from src.retriever import (
 )
 
 from src.query_router import route_query
-from src.chat import generate_response
+from src.chat import generate_response, stream_response
 from src.index_pdf import index_pdf
 from src.multi_query import generate_search_queries
 from src.reranker import rerank
@@ -649,13 +649,7 @@ if "messages" not in st.session_state:
 for message in st.session_state.messages:
 
     with st.chat_message(message["role"]):
-        if message["role"] == "assistant":
-            st.markdown(
-                f'<div class="answer-shell">{message["content"]}</div>',
-                unsafe_allow_html=True
-            )
-        else:
-            st.markdown(message["content"])
+        st.markdown(message["content"])
 
         if "sources" in message and message["sources"]:
             render_sources(message["sources"])
@@ -679,9 +673,7 @@ if prompt and paper:
 
     with st.chat_message("assistant"):
 
-        with st.spinner("🔍 Analyzing your question..."):
-
-            route = route_query(prompt)
+        route = route_query(prompt)
 
         if route == "metadata":
 
@@ -700,10 +692,8 @@ if prompt and paper:
                 unsafe_allow_html=True
             )
 
-            with st.spinner("🧠 Expanding search queries..."):
+            with st.spinner("🔎 Searching relevant passages..."):
                 queries = generate_search_queries(prompt)
-
-            with st.spinner(f"🔎 Searching across {len(queries)} query variations..."):
 
                 all_documents = []
                 all_metadata = []
@@ -733,7 +723,6 @@ if prompt and paper:
                         metadata.append(meta)
                         distances.append(dist)
 
-            with st.spinner("⚡ Reranking for relevance..."):
                 results = rerank(
                     prompt,
                     documents,
@@ -772,18 +761,13 @@ if prompt and paper:
             ----------------------------------------
 """
 
-        with st.spinner("💬 Generating answer..."):
-            answer = generate_response(
+        answer = st.write_stream(
+            stream_response(
                 prompt,
                 context,
                 retrieved_metadata,
-                retrieved_distances,
-                stream_terminal=False
+                retrieved_distances
             )
-
-        st.markdown(
-            f'<div class="answer-shell">{html.escape(answer).replace("\n", "<br>")}</div>',
-            unsafe_allow_html=True
         )
 
         # Build source display data

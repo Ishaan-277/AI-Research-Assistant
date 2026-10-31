@@ -7,14 +7,7 @@ from langchain_core.messages import (
 )
 
 
-def generate_response(
-    query,
-    context,
-    retrieved_metadata,
-    retrieved_distances,
-    stream_terminal=True
-):
-
+def _build_prompt(query, context, retrieved_metadata, retrieved_distances):
     source_summary = []
 
     for meta, distance in zip(retrieved_metadata, retrieved_distances):
@@ -26,8 +19,7 @@ def generate_response(
             f"- {meta['paper']} | chunk {meta['chunk']} | pages {page_label} | distance {distance:.4f}"
         )
 
-    prompt = f"""
-Use only the evidence in the retrieved context.
+    prompt = f"""Use only the evidence in the retrieved context.
 If the context is not enough, say that you could not find enough support in the uploaded research papers.
 
 Retrieved sources:
@@ -41,36 +33,46 @@ Question:
 
 Answer with a concise, evidence-grounded response.
 """
-
-    messages = [
+    return [
         SystemMessage(content=SYSTEM_PROMPT),
         HumanMessage(content=prompt)
     ]
 
+
+def stream_response(query, context, retrieved_metadata, retrieved_distances):
+    """Generator yielding text chunks for real-time streaming in Streamlit."""
+    messages = _build_prompt(query, context, retrieved_metadata, retrieved_distances)
+
+    for chunk in llm.stream(messages):
+        if chunk.content:
+            yield chunk.content
+
+
+def generate_response(
+    query,
+    context,
+    retrieved_metadata,
+    retrieved_distances,
+    stream_terminal=True
+):
+    messages = _build_prompt(query, context, retrieved_metadata, retrieved_distances)
     assistant_reply = ""
 
     if stream_terminal:
         print("\nAI: ", end="", flush=True)
 
     for chunk in llm.stream(messages):
-
         assistant_reply += chunk.content
-
         if stream_terminal:
             print(chunk.content, end="", flush=True)
 
     if stream_terminal:
         print()
-
-    if stream_terminal:
-
         print("\n========== SOURCES ==========")
-
         for i, (meta, distance) in enumerate(
             zip(retrieved_metadata, retrieved_distances),
             start=1
         ):
-
             print(f"{i}. Paper: {meta['paper']}")
             print(f"   Chunk: {meta['chunk']}")
             print(f"   Distance: {distance:.4f}\n")

@@ -1,59 +1,40 @@
-from .llm import llm
 import re
+
+METADATA_PATTERNS = [
+    r"\bauthor[s]?\b",
+    r"\bwho (wrote|authored)\b",
+    r"\bwritten by\b",
+    r"\btitle\b",
+    r"\bname of (the |this )?(paper|study|article)\b",
+    r"\babstract\b",
+    r"\bpublish(ed|er|ing|ation)?\b",
+    r"\bwhen was\b",
+    r"\bdate\b",
+    r"\byear\b",
+    r"\baffiliation[s]?\b",
+    r"\binstitution[s]?\b",
+    r"\buniversity\b",
+    r"\bdepartment\b",
+    r"\blab(oratory)?\b",
+    r"\bemail[s]?\b",
+    r"\bcontact\b",
+    r"\bjournal[s]?\b",
+    r"\bconference[s]?\b",
+    r"\bvenue\b",
+    r"\barxiv\b",
+    r"\bdoi\b",
+    r"\bcit(e|ed|ation|ations)\b",
+    r"\bwho are the\b",
+]
 
 
 def route_query(query):
-    """Use the LLM to classify a query as metadata or semantic."""
+    """Fast, deterministic query routing without LLM latency (0ms)."""
 
-    prompt = f"""Classify this question about a research paper into exactly one category.
+    query_lower = query.lower()
 
-Categories:
-- "metadata": Questions about the paper's authors, title, publication date, journal, conference, affiliation, institution, email, or abstract.
-- "semantic": Questions about the paper's content, methods, results, findings, concepts, or explanations.
-
-Question: {query}
-
-Reply with only one word: metadata or semantic"""
-
-    try:
-        response = llm.invoke(prompt)
-        answer = response.content.strip().lower()
-
-        # Strip think tags if present (Qwen 3 behavior)
-        answer = re.sub(r'<think>.*?</think>', '', answer, flags=re.DOTALL).strip()
-
-        if "metadata" in answer:
-            return "metadata"
-
-        return "semantic"
-
-    except Exception:
-        # Fallback to keyword matching
-        return _keyword_route(query)
-
-
-def _keyword_route(query):
-    """Fallback keyword-based routing."""
-
-    query = query.lower()
-
-    metadata_keywords = [
-        "author",
-        "authors",
-        "abstract",
-        "title",
-        "published",
-        "publication",
-        "affiliation",
-        "institution",
-        "email",
-        "journal",
-        "conference"
-    ]
-
-    for keyword in metadata_keywords:
-
-        if keyword in query:
+    for pattern in METADATA_PATTERNS:
+        if re.search(pattern, query_lower):
             return "metadata"
 
     return "semantic"
